@@ -546,7 +546,7 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
 
       {/* ── Item cards grid ──────────────────────────────────────────────── */}
       <div className="flex-1 overflow-y-auto min-h-0 pr-1">
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           {order.items.map((item, index) => (
             <PackingItemCard
               key={item.product.id}
