@@ -4,7 +4,7 @@
  * Optimized for standing readability (1.5–2 m away) on standard 1080p/768p monitors.
  */
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   BellRing,
   ScanBarcode,
@@ -12,6 +12,7 @@ import {
   CalendarClock,
   RefreshCw,
   Lightbulb,
+  Package,
 } from "lucide-react";
 import { OrderItem } from "../../types/wms";
 import { WMS_PHASE_CONFIG } from "../../config/wmsPhaseConfig";
@@ -48,12 +49,30 @@ export const PackingItemCard: React.FC<PackingItemCardProps> = ({
   const [isEditingLot, setIsEditingLot] = useState(false);
   const [lotInput, setLotInput] = useState(currentLot);
   const [expInput, setExpInput] = useState(currentExp);
+  const [imgError, setImgError] = useState(false);
 
   const override = loadOverrides()[item.product.id];
   const hasWledRange =
     override &&
     typeof override.ledStart === "number" &&
     typeof override.ledEnd === "number";
+
+  const photoSrc = (() => {
+    if (override?.customPhotoUrl) return override.customPhotoUrl;
+    try {
+      const customImgs = JSON.parse(
+        localStorage.getItem("wms_custom_product_images") || "{}",
+      );
+      if (customImgs[item.product.id]) return customImgs[item.product.id];
+    } catch {
+      // ignore
+    }
+    return item.product.imageUrl;
+  })();
+
+  useEffect(() => {
+    setImgError(false);
+  }, [photoSrc]);
 
   const isCompleted = item.quantityScanned >= item.quantityRequired;
   const isStation1 = stationConfigId === "STATION_01";
@@ -101,6 +120,23 @@ export const PackingItemCard: React.FC<PackingItemCardProps> = ({
       >
         {shelfCode}
       </div>
+
+      {/* Product Photo Slot (52x52, clean fallback placeholder on broken/missing photo) */}
+      {photoSrc && !imgError ? (
+        <img
+          src={photoSrc}
+          alt=""
+          onError={() => setImgError(true)}
+          className="w-[52px] h-[52px] object-contain rounded-xl border border-slate-200 bg-white p-0.5 shrink-0"
+        />
+      ) : (
+        <div
+          className="w-[52px] h-[52px] rounded-xl border border-dashed border-slate-200 bg-slate-50/80 flex items-center justify-center shrink-0"
+          title="Foto prodotto (caricabile da Mappa Scaffalature)"
+        >
+          <Package className="w-5 h-5 text-slate-300" />
+        </div>
+      )}
 
       {/* Center: Large Distance-Readable Product Name + Essential Chips */}
       <div className="min-w-0 flex-1">
