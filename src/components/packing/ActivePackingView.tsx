@@ -106,13 +106,14 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
           <span>Postazione Pronta · Lettore Barcode Attivo</span>
         </div>
         <h3 className="text-xl font-bold text-slate-900 tracking-tight">
-          Nessun Ordine Attivo sul Banco
+          Postazione Pronta · Scansiona la Fattura
         </h3>
         <p className="text-xs text-slate-500 mt-1.5 max-w-md leading-relaxed">
-          Scansiona il foglio d'ordine Selly (
-          <strong className="font-mono text-norsan-700">ORDVE...</strong> o{" "}
-          <strong className="font-mono text-norsan-700">INT...</strong>) con la
-          pistola ottica oppure importa una nuova distinta ordini da Selly ERP.
+          Scansiona qualsiasi fattura (<strong className="font-mono text-norsan-700">INT...</strong>,{" "}
+          <strong className="font-mono text-norsan-700">IT...</strong> o{" "}
+          <strong className="font-mono text-norsan-700">ORDVE...</strong>) in
+          qualsiasi ordine per aprirla su questo banco e accendere i LED
+          corrispondenti.
         </p>
       </div>
     );
@@ -626,10 +627,10 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
               type="button"
               onClick={onCompleteOrder}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-semibold text-xs transition shadow-2xs cursor-pointer"
-              title="Chiudi questo ordine e passa al prossimo (oppure scansiona semplicemente il prossimo foglio prelievo)"
+              title="Chiudi questo ordine e torna in attesa della prossima scansione"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Completa & Prossimo</span>
+              <span>Completa Ordine</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           )}

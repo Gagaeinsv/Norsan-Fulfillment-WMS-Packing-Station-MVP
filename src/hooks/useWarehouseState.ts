@@ -166,8 +166,13 @@ export function useWarehouseState() {
   const [activeOrderId, setActiveOrderId] = useState<string>(() => {
     localStorage.removeItem("wms_active_order_id");
     const saved = localStorage.getItem("wms_active_order_id_prod_v1");
-    if (saved && orders.some((o) => o.id === saved)) return saved;
-    return orders[0]?.id || "";
+    if (
+      saved &&
+      orders.some((o) => o.id === saved && o.status === "packing")
+    ) {
+      return saved;
+    }
+    return "";
   });
 
   useEffect(() => {
@@ -313,10 +318,7 @@ export function useWarehouseState() {
         setOrders(cleanOrders);
         setActiveOrderId((prev) => {
           if (prev && cleanOrders.some((o) => o.id === prev)) return prev;
-          const preferred = cleanOrders.find(
-            (o) => o.status !== "packed" && !o.lockedByOperatorId,
-          );
-          return preferred?.id || cleanOrders[0]?.id || "";
+          return "";
         });
       }
     });
@@ -652,7 +654,8 @@ export function useWarehouseState() {
   } = useSoundEffects();
 
   const activeOrder = useMemo(() => {
-    return orders.find((o) => o.id === activeOrderId) || orders[0];
+    if (!activeOrderId) return undefined;
+    return orders.find((o) => o.id === activeOrderId);
   }, [orders, activeOrderId]);
 
   // Sync WLED / Pick-to-Light LEDs whenever active order, status, or item scan counts change
@@ -1755,10 +1758,11 @@ export function useWarehouseState() {
     disabled: isAnyModalBlockingScanner,
   });
 
-  // Finish order and advance to next
+  // Finish current order and return bench cleanly to idle scan-to-open mode
   const handleCompleteAndNext = () => {
     setIsLabelModalOpen(false);
     if (!activeOrder || activeOrder.status === "packed") {
+      setActiveOrderId("");
       return;
     }
 
@@ -1768,21 +1772,11 @@ export function useWarehouseState() {
     }
 
     const completedOrderId = activeOrder.id;
+    const completedOrderNumber = activeOrder.orderNumber;
     markOrderMutated(completedOrderId);
 
-    // Find next unlocked/own ready order
-    const nextOrder = orders.find(
-      (o) =>
-        o.id !== completedOrderId &&
-        o.status !== "packed" &&
-        (!o.lockedByOperatorId || o.lockedByOperatorId === currentOperator.id),
-    );
-    if (nextOrder) {
-      markOrderMutated(nextOrder.id);
-    }
-
     const now = Date.now();
-    // Mark current order as packed, clear its lock, and lock nextOrder if present
+    // Mark current order as packed and release lock without auto-claiming any other order
     setOrders((prev) =>
       prev.map((o) => {
         if (o.id === completedOrderId) {
@@ -1796,18 +1790,11 @@ export function useWarehouseState() {
             lockedAt: null,
           };
         }
-        if (nextOrder && o.id === nextOrder.id) {
-          return {
-            ...o,
-            lockedByOperatorId: currentOperator.id,
-            lockedByOperatorName: currentOperator.name,
-            lockedByStationId: stationConfigId,
-            lockedAt: now,
-          };
-        }
         return o;
       }),
     );
+
+    clearOrderLeds(activeOrder);
 
     // Deduct packed items from packing shelf stock (if Phase 2-3 enabled) & sync packed status to SQLite
     if (WMS_PHASE_CONFIG.ENABLE_WAREHOUSE_INVENTORY_ERP) {
@@ -1843,29 +1830,21 @@ export function useWarehouseState() {
       }),
     );
 
-    if (nextOrder) {
-      setActiveOrderId(nextOrder.id);
-      lockOrderApi(
-        nextOrder.id,
-        currentOperator.id,
-        currentOperator.name,
-        stationConfigId,
-      ).catch(() => {});
-      setLastScan({
-        id: Math.random().toString(),
-        rawCode: nextOrder.barcode,
-        resultType: "order_switch",
-        status: "info",
-        title: "Nuovo Ordine Caricato",
-        message: `Caricato automaticamente ${nextOrder.orderNumber} per ${nextOrder.customerName}`,
-        timestamp: Date.now(),
-      });
-    }
+    setActiveOrderId("");
+    setLastScan({
+      id: Math.random().toString(),
+      rawCode: completedOrderNumber,
+      resultType: "order_switch",
+      status: "info",
+      title: `Ordine ${completedOrderNumber} Completato`,
+      message: "Postazione pronta: scansiona la prossima fattura.",
+      timestamp: Date.now(),
+    });
   };
 
   const handleLoadDemoOrders = useCallback(() => {
     setOrders(INITIAL_ORDERS);
-    setActiveOrderId(INITIAL_ORDERS[0]?.id || "");
+    setActiveOrderId("");
     saveBulkOrdersApi(INITIAL_ORDERS, true).catch(() => {});
     if (!isMuted) playScanSuccess();
     setLastScan({
@@ -2047,10 +2026,10 @@ export function useWarehouseState() {
     (newOrders: Order[], replaceExisting: boolean) => {
       if (replaceExisting) {
         setOrders(newOrders);
-        if (newOrders.length > 0) setActiveOrderId(newOrders[0].id);
+        setActiveOrderId("");
       } else {
         setOrders((prev) => [...newOrders, ...prev]);
-        if (newOrders.length > 0) setActiveOrderId(newOrders[0].id);
+        setActiveOrderId("");
       }
 
       // Persist to SQLite backend
