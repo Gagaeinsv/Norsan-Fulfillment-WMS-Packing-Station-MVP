@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Lock,
   Layers,
+  Trash2,
 } from "lucide-react";
 import { Order } from "../../types/wms";
 import {
@@ -22,6 +23,7 @@ interface OrderQueueProps {
   activeOrderId: string;
   onSelectOrder: (orderId: string) => void;
   onOpenSellyModal?: () => void;
+  onClearOrders?: () => void;
   currentOperatorId?: string;
 }
 
@@ -32,6 +34,7 @@ export const OrderQueue: React.FC<OrderQueueProps> = ({
   activeOrderId,
   onSelectOrder,
   onOpenSellyModal,
+  onClearOrders,
   currentOperatorId,
 }) => {
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
@@ -152,6 +155,22 @@ export const OrderQueue: React.FC<OrderQueueProps> = ({
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-norsan-700" />
               <span>CSV</span>
+            </button>
+          )}
+
+          {onClearOrders && orders.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm("Svuotare tutti gli ordini dalla coda?")) {
+                  onClearOrders();
+                }
+              }}
+              className="text-[11px] font-semibold bg-white hover:bg-rose-50 text-rose-700 border border-slate-200 hover:border-rose-200 px-2 py-1 rounded-lg transition active:scale-95 flex items-center gap-1 cursor-pointer"
+              title="Svuota completamente la coda ordini"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Svuota</span>
             </button>
           )}
         </div>

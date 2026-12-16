@@ -665,6 +665,7 @@ export const ZREEN_TIER_D: Product[] = [
     name: "ZREEN Vitamina D3 Plus 10000",
     italianName: "ZREEN Vitamina D3 Plus 10000 UI Carica Intensiva",
     ean: "4260368144029",
+    aliases: ["5000-090"],
     category: "vitamins",
     brand: "ZREEN",
     storageZone: "zreen_rack_shared",

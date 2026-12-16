@@ -29,6 +29,9 @@ import {
   Plus,
   Lock,
   Layers,
+  Gift,
+  Utensils,
+  ClipboardList,
 } from "lucide-react";
 import { Order, BoxType, ScanEvent, Product } from "../../types/wms";
 import { BOX_TYPES } from "../../data/norsanProducts";
@@ -152,7 +155,6 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
     0,
   );
   const totalGrossWeight = productsWeightGrams + 180;
-  const requiredFlyer = order.marketingFlyers[0];
 
   const targetTaktSeconds = totalItemsRequired > 5 ? 75 : 40;
   const isOverTaktTime = elapsedSeconds > targetTaktSeconds;
@@ -165,36 +167,36 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full gap-2.5 select-none min-h-0">
-      {/* ── Order Header (2 Clean Rows) ──────────────────────────────────── */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] shrink-0">
+    <div className="flex flex-col h-full gap-1.5 select-none min-h-0">
+      {/* ── Compact Order Header ──────────────────────────────────────────── */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)] shrink-0">
         {/* Row 1: Identity & Live Progress */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex items-center gap-3 flex-wrap min-w-0">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 flex-wrap min-w-0">
             <div className="flex items-center gap-2 shrink-0">
-              <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
-                <FileText className="w-4.5 h-4.5" />
+              <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+                <FileText className="w-4 h-4" />
               </div>
-              <span className="font-bold text-slate-900 font-mono text-2xl tracking-tight">
+              <span className="font-bold text-slate-900 font-mono text-xl tracking-tight">
                 {order.orderNumber}
               </span>
             </div>
 
-            <div className="h-5 w-px bg-slate-200 hidden sm:block" />
+            <div className="h-4 w-px bg-slate-200 hidden sm:block" />
 
             <div className="flex items-center gap-1.5 text-slate-700 min-w-0">
-              <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
-              <span className="font-semibold text-base text-slate-900 truncate">
+              <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="font-semibold text-sm text-slate-900 truncate">
                 {order.customerName}
               </span>
               <span className="text-slate-300 shrink-0">·</span>
-              <span className="text-sm text-slate-500 truncate">
+              <span className="text-xs text-slate-500 truncate">
                 {order.customerCity}
               </span>
             </div>
 
             <span
-              className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg border shrink-0 ${
+              className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-lg border shrink-0 ${
                 order.priority === "urgent"
                   ? "bg-rose-50 text-rose-700 border-rose-200"
                   : "bg-slate-50 text-slate-700 border-slate-200"
@@ -202,31 +204,31 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
             >
               {order.priority === "urgent" ? (
                 <>
-                  <Flame className="w-3.5 h-3.5 text-rose-600" />
+                  <Flame className="w-3 h-3 text-rose-600" />
                   <span>URGENTE</span>
                 </>
               ) : (
                 <>
-                  <Truck className="w-3.5 h-3.5 text-slate-400" />
+                  <Truck className="w-3 h-3 text-slate-400" />
                   <span>{order.courier}</span>
                 </>
               )}
             </span>
 
             {order.linkedOrderNumbers && order.linkedOrderNumbers.length > 1 && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg border bg-indigo-50 text-indigo-800 border-indigo-200 shrink-0 font-mono">
-                <Layers className="w-3.5 h-3.5 text-indigo-600" />
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-lg border bg-indigo-50 text-indigo-800 border-indigo-200 shrink-0 font-mono">
+                <Layers className="w-3 h-3 text-indigo-600" />
                 <span>
-                  ORDINE UNIFICATO · {order.linkedOrderNumbers.join(" + ")} · 1 Etichetta DHL
+                  UNIFICATO · {order.linkedOrderNumbers.join(" + ")}
                 </span>
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap justify-end">
+          <div className="flex items-center gap-2 flex-wrap justify-end">
             {/* Takt timer */}
             <div
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold border tabular-nums ${
+              className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold border tabular-nums ${
                 isOverTaktTime
                   ? "bg-rose-50 text-rose-700 border-rose-200 animate-pulse"
                   : isNearTaktTime
@@ -234,28 +236,23 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
                     : "bg-slate-50 text-slate-600 border-slate-200"
               }`}
             >
-              <Repeat className="w-3.5 h-3.5" />
+              <Repeat className="w-3 h-3" />
               <span className="font-mono">
-                {elapsedSeconds}s / {targetTaktSeconds}s
-              </span>
-              <span className="text-[11px] font-medium opacity-80">
-                {isOverTaktTime
-                  ? `+${elapsedSeconds - targetTaktSeconds}s`
-                  : "Ritmo"}
+                {elapsedSeconds}s/{targetTaktSeconds}s
               </span>
             </div>
 
             {/* Weight */}
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-xl tabular-nums">
-              <Scale className="w-3.5 h-3.5 text-slate-400" />
+            <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-lg tabular-nums">
+              <Scale className="w-3 h-3 text-slate-400" />
               <span className="font-mono">
                 {(totalGrossWeight / 1000).toFixed(2)} kg
               </span>
             </div>
 
             {/* Progress */}
-            <div className="flex items-center gap-2 pl-1">
-              <div className="w-24 bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200/60">
+            <div className="flex items-center gap-1.5">
+              <div className="w-20 bg-slate-100 rounded-full h-1.5 overflow-hidden border border-slate-200/60">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
                     isProductsFullyScanned ? "bg-emerald-500" : "bg-norsan-600"
@@ -263,7 +260,7 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
                   style={{ width: `${overallProgress}%` }}
                 />
               </div>
-              <span className="text-xs font-mono font-bold text-slate-700 tabular-nums w-9 text-right">
+              <span className="text-[11px] font-mono font-bold text-slate-700 tabular-nums w-8 text-right">
                 {overallProgress}%
               </span>
             </div>
@@ -271,9 +268,8 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
         </div>
 
         {/* Row 2: Packaging & Print Controls */}
-        <div className="border-t border-slate-100 pt-2.5 mt-2.5 flex items-center justify-between gap-2 flex-wrap">
+        <div className="border-t border-slate-100 pt-1.5 mt-1.5 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Box type selector */}
             <select
               value={order.boxRecommendation}
               onChange={(e) =>
@@ -284,7 +280,7 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
                   ).id,
                 )
               }
-              className="text-xs font-semibold border border-slate-200 rounded-xl px-2.5 py-1.5 bg-slate-50 text-slate-700 cursor-pointer hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-norsan-500 transition"
+              className="text-xs font-semibold border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 text-slate-700 cursor-pointer hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-norsan-500 transition"
             >
               {BOX_TYPES.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -293,8 +289,7 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
               ))}
             </select>
 
-            {/* Multi-Collo Box Counter */}
-            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1">
+            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5">
               <Package className="w-3.5 h-3.5 text-norsan-600" />
               <span className="text-[11px] font-medium text-slate-500 mr-0.5">
                 Colli:
@@ -308,12 +303,12 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
                   )
                 }
                 disabled={(order.packageCount || 1) <= 1}
-                className="w-5 h-5 flex items-center justify-center font-bold text-xs text-slate-700 hover:bg-white rounded-md disabled:opacity-30 cursor-pointer transition"
+                className="w-5 h-5 flex items-center justify-center font-bold text-xs text-slate-700 hover:bg-white rounded disabled:opacity-30 cursor-pointer transition"
                 title="Riduci numero scatole/colli"
               >
                 -
               </button>
-              <span className="font-mono font-bold text-xs px-1.5 text-slate-900 tabular-nums">
+              <span className="font-mono font-bold text-xs px-1 text-slate-900 tabular-nums">
                 {order.packageCount || 1}
               </span>
               <button
@@ -325,7 +320,7 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
                     printDhlThermalLabel(order, nextCount, nextCount - 1);
                   }
                 }}
-                className="w-5 h-5 flex items-center justify-center font-bold text-xs text-norsan-700 hover:bg-white rounded-md cursor-pointer transition"
+                className="w-5 h-5 flex items-center justify-center font-bold text-xs text-norsan-700 hover:bg-white rounded cursor-pointer transition"
                 title="Aggiungi scatola (stampa solo l'etichetta del nuovo collo)"
               >
                 +
@@ -333,13 +328,12 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* DHL Print Timing Mode Switcher */}
+          <div className="flex items-center gap-1.5 flex-wrap">
             {onToggleDhlPrintTiming && (
               <button
                 type="button"
                 onClick={onToggleDhlPrintTiming}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition active:scale-95 cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition active:scale-95 cursor-pointer ${
                   dhlPrintTiming === "on_scan"
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100/70"
                     : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
@@ -355,11 +349,10 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
               </button>
             )}
 
-            {/* Quick Print Paper Slip button */}
             <button
               type="button"
               onClick={() => printOrderPackingSlip(order)}
-              className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-2.5 py-1.5 rounded-xl transition active:scale-95 cursor-pointer"
+              className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-2.5 py-1 rounded-lg transition active:scale-95 cursor-pointer"
               title="Ristampa foglio distinta con Barcode per questo ordine"
             >
               <Printer className="w-3.5 h-3.5 text-slate-500" />
@@ -393,39 +386,72 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
         </div>
       )}
 
-      {/* ── Flyer checklist ───────────────────────────────────────────────── */}
-      {order.marketingFlyers.length > 0 && (
-        <div className="bg-white border border-slate-200/90 rounded-xl px-3.5 py-2 flex items-center gap-2 flex-wrap shadow-[0_1px_2px_rgba(15,23,42,0.03)] shrink-0">
-          <Bookmark className="w-4 h-4 text-slate-400 shrink-0" />
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1">
-            Volantini
+      {/* ── Unified Inline Checklist (Volantini + Omaggio) ──────────────────── */}
+      {(order.marketingFlyers.length > 0 || requiresGift) && (
+        <div className="bg-white border border-slate-200/90 rounded-xl px-3 py-1.5 flex items-center gap-1.5 flex-wrap shadow-[0_1px_2px_rgba(15,23,42,0.03)] shrink-0">
+          <Bookmark className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mr-0.5">
+            Inserti
           </span>
           {order.marketingFlyers.map((flyer) => (
             <button
               key={flyer.id}
               type="button"
               onClick={() => onToggleFlyer?.(flyer.id)}
-              className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border font-semibold transition active:scale-95 cursor-pointer ${
+              className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-lg border font-semibold transition active:scale-95 cursor-pointer ${
                 flyer.isIncluded
                   ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                   : "bg-rose-50 text-rose-800 border-rose-200 hover:border-rose-300"
               }`}
             >
               <span
-                className={`font-mono text-[10px] px-1.5 py-0.2 rounded font-bold ${
+                className={`font-mono text-[10px] px-1 rounded font-bold ${
                   flyer.isIncluded ? "bg-emerald-200/70" : "bg-rose-200/70"
                 }`}
               >
                 {flyer.shelfLocation}
               </span>
-              <span className="truncate max-w-[160px]">{flyer.title}</span>
+              <span className="truncate max-w-[140px]">{flyer.title}</span>
               {flyer.isIncluded ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
               ) : (
-                <Circle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                <Circle className="w-3 h-3 text-rose-500 shrink-0" />
               )}
             </button>
           ))}
+
+          {requiresGift && (
+            <button
+              type="button"
+              onClick={onToggleGift}
+              className={`flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-lg border font-semibold transition active:scale-95 cursor-pointer ${
+                order.giftConfirmed
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  : "bg-purple-50 text-purple-900 border-purple-200 hover:border-purple-300"
+              }`}
+              title="Conferma inserimento omaggio nel pacco"
+            >
+              {order.retentionGift === "card_discount_15" ? (
+                <Gift className="w-3 h-3 shrink-0" />
+              ) : order.retentionGift === "branded_spoon" ? (
+                <Utensils className="w-3 h-3 shrink-0" />
+              ) : (
+                <ClipboardList className="w-3 h-3 shrink-0" />
+              )}
+              <span>
+                {order.retentionGift === "card_discount_15"
+                  ? "Cartolina -15% (Slot #2)"
+                  : order.retentionGift === "branded_spoon"
+                    ? "Cucchiaio NORSAN"
+                    : "Volantino Re-test"}
+              </span>
+              {order.giftConfirmed ? (
+                <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+              ) : (
+                <Circle className="w-3 h-3 text-purple-500 shrink-0" />
+              )}
+            </button>
+          )}
         </div>
       )}
 
@@ -520,7 +546,7 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
 
       {/* ── Item cards grid ──────────────────────────────────────────────── */}
       <div className="flex-1 overflow-y-auto min-h-0 pr-1">
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
           {order.items.map((item, index) => (
             <PackingItemCard
               key={item.product.id}
@@ -536,79 +562,53 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
         </div>
       </div>
 
-      {/* ── Footer ───────────────────────────────────────────────────────── */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col xl:flex-row items-center justify-between gap-3 shrink-0 mt-auto">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* ── Compact Footer ───────────────────────────────────────────────── */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col xl:flex-row items-center justify-between gap-2 shrink-0 mt-auto">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+            className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
               order.status === "packed" || isOrderFullyReady
                 ? "bg-emerald-50 border-emerald-200 text-emerald-600"
                 : "bg-slate-50 border-slate-200 text-slate-600"
             }`}
           >
-            <ShieldCheck className="w-5 h-5" />
+            <ShieldCheck className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-2">
-              <span>Stato Imballaggio</span>
-              <span className="bg-norsan-50 text-norsan-800 border border-norsan-200 px-1.5 py-0.2 rounded text-[10px] font-mono font-semibold">
-                Flusso Rapido 1-Scan
+          <div className="min-w-0 flex items-center gap-2 flex-wrap text-xs">
+            <span className="bg-norsan-50 text-norsan-800 border border-norsan-200 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold shrink-0">
+              1-Scan
+            </span>
+            {order.status === "packed" ? (
+              <span className="font-bold text-emerald-700">
+                Ordine completato · Pronto per ritiro DHL
               </span>
-            </div>
-            <div className="text-sm font-bold text-slate-900">
-              {order.status === "packed" ? (
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-emerald-700">
-                    Ordine completato · Pronto per ritiro DHL
-                  </span>
-                  {requiredFlyer && (
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
-                      <Bookmark className="w-3 h-3 text-slate-400" />
-                      <span>
-                        {requiredFlyer.title} [{requiredFlyer.shelfLocation}]
-                      </span>
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 flex-wrap tabular-nums">
-                  <span className="text-slate-800">
-                    {totalItemsRequired} pz da imballare ·{" "}
-                    <span className="text-emerald-700">
-                      {dhlPrintTiming === "on_scan"
-                        ? "Etichetta DHL automatica alla scansione bolla"
-                        : "Etichetta DHL alla chiusura"}
-                    </span>
-                  </span>
-                  {requiredFlyer && (
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
-                      <Bookmark className="w-3 h-3 text-slate-400" />
-                      <span>
-                        {requiredFlyer.title} [{requiredFlyer.shelfLocation}]
-                      </span>
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
+            ) : (
+              <span className="font-bold text-slate-800 tabular-nums">
+                {totalItemsRequired} pz da imballare ·{" "}
+                <span className="text-emerald-700">
+                  {dhlPrintTiming === "on_scan"
+                    ? "Etichetta DHL automatica"
+                    : "DHL alla chiusura"}
+                </span>
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 w-full md:w-auto justify-end shrink-0">
+        <div className="flex items-center gap-2 w-full md:w-auto justify-end shrink-0">
           <button
             type="button"
             onClick={onOpenIssueModal}
-            className="px-3 py-2 rounded-xl bg-white hover:bg-rose-50 active:scale-95 text-rose-700 text-xs font-semibold border border-slate-200 hover:border-rose-200 transition flex items-center gap-1.5 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 active:scale-95 text-rose-700 text-xs font-semibold border border-slate-200 hover:border-rose-200 transition flex items-center gap-1 cursor-pointer"
           >
             <AlertOctagon className="w-3.5 h-3.5" />
-            <span>Segnala Anomalia</span>
+            <span>Anomalia</span>
           </button>
 
-          {/* Direct DHL Thermal Label & Order Completion */}
           <button
             type="button"
             onClick={() => printDhlThermalLabel(order, order.packageCount || 1)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 active:scale-95 text-white font-semibold text-xs transition cursor-pointer tabular-nums"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 active:scale-95 text-white font-semibold text-xs transition cursor-pointer tabular-nums"
             title="Ristampa l'etichetta termica DHL per questo ordine"
           >
             <Printer className="w-3.5 h-3.5 text-amber-300" />
@@ -625,12 +625,12 @@ export const ActivePackingView: React.FC<ActivePackingViewProps> = ({
             <button
               type="button"
               onClick={onCompleteOrder}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-semibold text-xs transition shadow-2xs cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-semibold text-xs transition shadow-2xs cursor-pointer"
               title="Chiudi questo ordine e passa al prossimo (oppure scansiona semplicemente il prossimo foglio prelievo)"
             >
-              <CheckCircle2 className="w-4 h-4" />
+              <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Completa & Prossimo</span>
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           )}
         </div>

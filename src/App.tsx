@@ -68,6 +68,7 @@ export function App() {
     handleSimulateIncomingWebOrder,
     handleCompleteAndNext,
     handleResetData,
+    handleClearOrders,
     handleChangeBoxType,
     handleUpdatePackageCount,
     handleSwitchToStation,
@@ -150,6 +151,7 @@ export function App() {
               activeOrderId={activeOrderId}
               onSelectOrder={handleSelectOrder}
               onOpenSellyModal={() => setIsSellyModalOpen(true)}
+              onClearOrders={handleClearOrders}
               currentOperatorId={currentOperator.id}
             />
           </div>

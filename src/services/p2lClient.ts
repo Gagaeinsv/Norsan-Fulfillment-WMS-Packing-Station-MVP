@@ -21,7 +21,7 @@ export interface WledLedRange {
 export const DEFAULT_WLED_CONFIG: WledConfig = {
   enabled: false,
   ip: "192.168.1.190",
-  ledCount: 150,
+  ledCount: 300,
   brightness: 140,
 };
 
@@ -61,7 +61,7 @@ export function saveWledConfig(config: WledConfig): WledConfig {
   const sanitized: WledConfig = {
     enabled: Boolean(config.enabled),
     ip: normalizeIpHost(config.ip),
-    ledCount: Math.max(1, Math.min(2000, Math.floor(config.ledCount || 150))),
+    ledCount: Math.max(1, Math.min(2000, Math.floor(config.ledCount || 300))),
     brightness: Math.max(10, Math.min(255, Math.floor(config.brightness || 140))),
   };
   if (typeof localStorage !== "undefined") {

@@ -24,6 +24,7 @@ import {
   Power,
   Download,
   Upload,
+  Wand2,
 } from "lucide-react";
 import { NORSAN_PRODUCTS, MARKETING_FLYERS } from "../../data/norsanProducts";
 import { Order, Product } from "../../types/wms";
@@ -77,6 +78,10 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
     text: string;
   } | null>(null);
   const [isTestingWled, setIsTestingWled] = useState(false);
+  const [autoTierId, setAutoTierId] = useState<"NA" | "A" | "B" | "C" | "D">("A");
+  const [autoStartLed, setAutoStartLed] = useState<number>(0);
+  const [autoEndLed, setAutoEndLed] = useState<number>(145);
+  const [autoSerpentine, setAutoSerpentine] = useState<boolean>(false);
   const importWledRef = useRef<HTMLInputElement>(null);
 
   const isStation1 = stationConfigId === "STATION_01";
@@ -209,6 +214,64 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
     });
     return m;
   }, [overrides]);
+
+  const handleAutoMapTier = useCallback(() => {
+    const tier = TIERS.find((t) => t.id === autoTierId);
+    if (!tier || tier.count <= 0) return;
+
+    const totalRangeStart = Math.max(0, Math.floor(autoStartLed));
+    const totalRangeEnd = Math.max(totalRangeStart, Math.floor(autoEndLed));
+    const span = totalRangeEnd - totalRangeStart + 1;
+    const count = tier.count;
+
+    // Order slots left-to-right or right-to-left (serpentine wiring)
+    const indices = Array.from({ length: count }, (_, idx) => idx + 1);
+    if (autoSerpentine) indices.reverse();
+
+    const nextOverrides = { ...overrides };
+    let mappedProducts = 0;
+
+    indices.forEach((slotNum, orderIdx) => {
+      const coord = buildSlotCoordinate(tier, slotNum);
+      const product = coordToProduct.get(coord);
+      if (!product) return;
+
+      const ledStart =
+        totalRangeStart + Math.floor((orderIdx * span) / count);
+      const nextEdge =
+        totalRangeStart + Math.floor(((orderIdx + 1) * span) / count) - 1;
+      const ledEnd = Math.max(ledStart, Math.min(totalRangeEnd, nextEdge));
+
+      nextOverrides[product.id] = {
+        ...(nextOverrides[product.id] || { productId: product.id }),
+        productId: product.id,
+        ledStart,
+        ledEnd,
+      };
+      mappedProducts++;
+    });
+
+    setOverrides(nextOverrides);
+    saveOverrides(nextOverrides);
+
+    if (wledConfig.enabled && activeOrder && activeOrder.status !== "packed") {
+      lightActiveOrder(activeOrder).catch(() => {});
+    }
+
+    setWledBanner({
+      ok: true,
+      text: `Auto-mappa completata su ${tier.label}: ${mappedProducts} prodotti mappati (LED ${totalRangeStart}–${totalRangeEnd}${autoSerpentine ? ", Serpentina ←" : ""}).`,
+    });
+  }, [
+    autoTierId,
+    autoStartLed,
+    autoEndLed,
+    autoSerpentine,
+    overrides,
+    coordToProduct,
+    wledConfig.enabled,
+    activeOrder,
+  ]);
 
   const toggleTier = useCallback((id: string) => {
     setExpandedTiers((prev) => {
@@ -594,6 +657,76 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
                   }`}
                 >
                   {wledBanner.text}
+                </div>
+              )}
+
+              {isTeamLead && (
+                <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-100 text-[11px]">
+                  <span className="font-bold text-slate-600 uppercase tracking-wider inline-flex items-center gap-1">
+                    <Wand2 className="w-3.5 h-3.5 text-norsan-700" />
+                    <span>Auto-Mappa Ripiano</span>
+                  </span>
+                  <select
+                    value={autoTierId}
+                    onChange={(e) =>
+                      setAutoTierId(
+                        e.target.value as "NA" | "A" | "B" | "C" | "D",
+                      )
+                    }
+                    className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 font-semibold text-slate-800 cursor-pointer"
+                  >
+                    <option value="NA">Scaffale NORSAN (N-A · 11 slot)</option>
+                    <option value="A">ZREEN Tier A (Alto · 24 slot)</option>
+                    <option value="B">ZREEN Tier B (Medio-Alto · 24 slot)</option>
+                    <option value="C">ZREEN Tier C (Medio · 15 slot)</option>
+                    <option value="D">ZREEN Tier D (Basso · 38 slot)</option>
+                  </select>
+                  <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5">
+                    <span className="text-[10px] font-semibold text-slate-500">
+                      Da LED
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1999}
+                      value={autoStartLed}
+                      onChange={(e) =>
+                        setAutoStartLed(Math.max(0, Number(e.target.value) || 0))
+                      }
+                      className="w-12 bg-transparent font-mono font-bold text-slate-900 outline-none tabular-nums"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5">
+                    <span className="text-[10px] font-semibold text-slate-500">
+                      A LED
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1999}
+                      value={autoEndLed}
+                      onChange={(e) =>
+                        setAutoEndLed(Math.max(0, Number(e.target.value) || 0))
+                      }
+                      className="w-12 bg-transparent font-mono font-bold text-slate-900 outline-none tabular-nums"
+                    />
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-semibold cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={autoSerpentine}
+                      onChange={(e) => setAutoSerpentine(e.target.checked)}
+                      className="rounded border-slate-300 text-norsan-700 cursor-pointer"
+                    />
+                    <span>Serpentina ←</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAutoMapTier}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition cursor-pointer"
+                  >
+                    <span>Applica al Ripiano</span>
+                  </button>
                 </div>
               )}
             </div>

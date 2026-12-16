@@ -273,6 +273,7 @@ export const NORSAN_SHELF_PRODUCTS: Product[] = [
     italianName: "Omega-3 Total 120 Capsule Olio di Pesce",
     ean: "4260368140063",
     aliases: [
+      "1000-002",
       "0781490329900",
       "781490329900",
       "976294443",
