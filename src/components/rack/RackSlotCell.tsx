@@ -25,7 +25,7 @@ export interface RackSlotCellProps {
   isCompleted: boolean;
   isTeamLead: boolean;
   onSimulateScan: (ean: string) => void;
-  onEdit: (product: Product) => void;
+  onEdit: (coord: string, product?: Product) => void;
 }
 
 export const RackSlotCell: React.FC<RackSlotCellProps> = ({
@@ -131,9 +131,9 @@ export const RackSlotCell: React.FC<RackSlotCellProps> = ({
               {isTeamLead && (
                 <button
                   type="button"
-                  onClick={() => onEdit(product)}
+                  onClick={() => onEdit(coord, product)}
                   className="p-1 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 transition cursor-pointer"
-                  title="Modifica posizione / foto"
+                  title="Modifica prodotto / LED slot"
                 >
                   <Pencil className="w-2.5 h-2.5" />
                 </button>
@@ -152,6 +152,17 @@ export const RackSlotCell: React.FC<RackSlotCellProps> = ({
         <div className="flex-1 flex flex-col items-center justify-center gap-1">
           <Package className="w-4 h-4 text-slate-300" />
           <span className="text-[9px] text-slate-400">Slot libero</span>
+          {isTeamLead && (
+            <button
+              type="button"
+              onClick={() => onEdit(coord, undefined)}
+              className="mt-0.5 inline-flex items-center gap-1 text-[9px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md transition cursor-pointer"
+              title="Assegna prodotto o LED a questo slot"
+            >
+              <Pencil className="w-2.5 h-2.5" />
+              <span>Assegna</span>
+            </button>
+          )}
         </div>
       )}
     </div>

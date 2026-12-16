@@ -47,7 +47,7 @@ import {
   lightActiveOrder,
 } from "../../services/p2lClient";
 import { RackSlotCell } from "./RackSlotCell";
-import { RackSlotEditPanel } from "./RackSlotEditPanel";
+import { RackSlotEditPanel, SlotSavePayload } from "./RackSlotEditPanel";
 
 interface StationRackGuideProps {
   activeOrder: Order | null;
@@ -68,7 +68,10 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
 }) => {
   const [overrides, setOverrides] =
     useState<Record<string, SlotOverride>>(loadOverrides);
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editingSlot, setEditingSlot] = useState<{
+    coord: string;
+    suggestedLedStart?: number;
+  } | null>(null);
   const [expandedTiers, setExpandedTiers] = useState<Set<string>>(
     new Set(["NA", "A", "B", "C", "D"]),
   );
@@ -205,15 +208,33 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
 
   const coordToProduct = useMemo(() => {
     const m = new Map<string, Product>();
+    // Pass 1: default positions for products without manual override
     NORSAN_PRODUCTS.forEach((p) => {
-      const coord =
-        overrides[p.id]?.customCoordinate ||
-        p.shelfCoordinate ||
-        p.shelfLocation;
+      if (overrides[p.id]?.customCoordinate) return;
+      const coord = p.shelfCoordinate || p.shelfLocation;
       if (coord) m.set(coord, p);
+    });
+    // Pass 2: explicit manual slot overrides take precedence (skip __UNASSIGNED__)
+    NORSAN_PRODUCTS.forEach((p) => {
+      const customCoord = overrides[p.id]?.customCoordinate;
+      if (customCoord && customCoord !== "__UNASSIGNED__") {
+        m.set(customCoord, p);
+      }
     });
     return m;
   }, [overrides]);
+
+  const getNextSlotCoord = useCallback((coord: string): string | undefined => {
+    for (const tier of TIERS) {
+      if (tier.isFloor || tier.count <= 0) continue;
+      for (let i = 1; i <= tier.count; i++) {
+        if (buildSlotCoordinate(tier, i) === coord) {
+          return i < tier.count ? buildSlotCoordinate(tier, i + 1) : undefined;
+        }
+      }
+    }
+    return undefined;
+  }, []);
 
   const handleAutoMapTier = useCallback(() => {
     const tier = TIERS.find((t) => t.id === autoTierId);
@@ -281,15 +302,84 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
     });
   }, []);
 
-  const handleSaveOverride = useCallback(
-    (product: Product, data: Partial<SlotOverride>) => {
+  const handleSaveSlot = useCallback(
+    (payload: SlotSavePayload) => {
+      const {
+        slotCoord,
+        selectedProductId,
+        notes,
+        customPhotoUrl,
+        ledStart,
+        ledEnd,
+        advanceToNext,
+      } = payload;
+
+      const prevOccupant = coordToProduct.get(slotCoord);
+      const selectedProduct = selectedProductId
+        ? NORSAN_PRODUCTS.find((p) => p.id === selectedProductId)
+        : undefined;
+
       setOverrides((prev) => {
-        const next = {
-          ...prev,
-          [product.id]: { ...prev[product.id], productId: product.id, ...data },
-        };
+        const next: Record<string, SlotOverride> = { ...prev };
+
+        if (!selectedProduct) {
+          // Clear this slot
+          if (prevOccupant) {
+            next[prevOccupant.id] = {
+              ...(next[prevOccupant.id] || { productId: prevOccupant.id }),
+              productId: prevOccupant.id,
+              customCoordinate: "__UNASSIGNED__",
+              ledStart: undefined,
+              ledEnd: undefined,
+            };
+          }
+        } else {
+          // Determine selectedProduct's prior coordinate before moving it here
+          const selectedOldCoord =
+            prev[selectedProduct.id]?.customCoordinate ||
+            selectedProduct.shelfCoordinate ||
+            selectedProduct.shelfLocation;
+          const selectedOldLedStart = prev[selectedProduct.id]?.ledStart;
+          const selectedOldLedEnd = prev[selectedProduct.id]?.ledEnd;
+
+          // If another product was sitting on slotCoord, move it cleanly
+          if (prevOccupant && prevOccupant.id !== selectedProduct.id) {
+            const targetFallbackCoord =
+              selectedOldCoord &&
+              selectedOldCoord !== "__UNASSIGNED__" &&
+              selectedOldCoord !== slotCoord
+                ? selectedOldCoord
+                : "__UNASSIGNED__";
+
+            next[prevOccupant.id] = {
+              ...(next[prevOccupant.id] || { productId: prevOccupant.id }),
+              productId: prevOccupant.id,
+              customCoordinate: targetFallbackCoord,
+              ledStart:
+                targetFallbackCoord === "__UNASSIGNED__"
+                  ? undefined
+                  : selectedOldLedStart,
+              ledEnd:
+                targetFallbackCoord === "__UNASSIGNED__"
+                  ? undefined
+                  : selectedOldLedEnd,
+            };
+          }
+
+          next[selectedProduct.id] = {
+            ...(next[selectedProduct.id] || { productId: selectedProduct.id }),
+            productId: selectedProduct.id,
+            customCoordinate: slotCoord,
+            notes,
+            customPhotoUrl,
+            ledStart,
+            ledEnd,
+          };
+        }
+
         saveOverrides(next);
         if (
+          !advanceToNext &&
           wledConfig.enabled &&
           activeOrder &&
           activeOrder.status !== "packed"
@@ -298,11 +388,30 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
         }
         return next;
       });
-      if (data.customPhotoUrl && onUpdateProductImage) {
-        onUpdateProductImage(product.id, data.customPhotoUrl);
+
+      if (selectedProduct && customPhotoUrl && onUpdateProductImage) {
+        onUpdateProductImage(selectedProduct.id, customPhotoUrl);
       }
+
+      if (advanceToNext) {
+        const nextCoord = getNextSlotCoord(slotCoord);
+        if (nextCoord) {
+          setEditingSlot({
+            coord: nextCoord,
+            suggestedLedStart: ledEnd != null ? ledEnd + 1 : undefined,
+          });
+          return;
+        }
+      }
+      setEditingSlot(null);
     },
-    [onUpdateProductImage, wledConfig.enabled, activeOrder],
+    [
+      coordToProduct,
+      getNextSlotCoord,
+      onUpdateProductImage,
+      wledConfig.enabled,
+      activeOrder,
+    ],
   );
 
   const renderTier = (tier: TierDef) => {
@@ -399,7 +508,7 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
                     isCompleted={!!info?.completed}
                     isTeamLead={isTeamLead}
                     onSimulateScan={onSimulateScan}
-                    onEdit={setEditingProduct}
+                    onEdit={(c) => setEditingSlot({ coord: c })}
                   />
                 );
               })}
@@ -820,12 +929,20 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
         </div>
       </div>
 
-      {editingProduct && (
+      {editingSlot && (
         <RackSlotEditPanel
-          product={editingProduct}
-          override={overrides[editingProduct.id]}
-          onSave={(data) => handleSaveOverride(editingProduct, data)}
-          onClose={() => setEditingProduct(null)}
+          slotCoord={editingSlot.coord}
+          currentProduct={coordToProduct.get(editingSlot.coord)}
+          allProducts={NORSAN_PRODUCTS}
+          allOverrides={overrides}
+          override={(() => {
+            const p = coordToProduct.get(editingSlot.coord);
+            return p ? overrides[p.id] : undefined;
+          })()}
+          suggestedLedStart={editingSlot.suggestedLedStart}
+          nextSlotCoord={getNextSlotCoord(editingSlot.coord)}
+          onSave={handleSaveSlot}
+          onClose={() => setEditingSlot(null)}
         />
       )}
     </>
