@@ -28,15 +28,16 @@ function parseCsvRows(csvText: string): { rows: string[][]; delimiter: string } 
   let text = csvText.replace(/^\uFEFF/, "").trim();
   if (!text) return { rows: [], delimiter: ";" };
 
-  // Detect delimiter from first non-empty line
+  // Detect delimiter from first non-empty line (supports ; , \t and | used by Selly)
   const firstLine = text.split(/\r\n|\n|\r/)[0];
-  const countSemi = (firstLine.match(/;/g) || []).length;
-  const countComma = (firstLine.match(/,/g) || []).length;
-  const countTab = (firstLine.match(/\t/g) || []).length;
-
-  let delimiter = ";";
-  if (countTab > countSemi && countTab > countComma) delimiter = "\t";
-  else if (countComma > countSemi) delimiter = ",";
+  const delimiterCounts: Array<{ sep: string; count: number }> = [
+    { sep: "|", count: (firstLine.match(/\|/g) || []).length },
+    { sep: ";", count: (firstLine.match(/;/g) || []).length },
+    { sep: "\t", count: (firstLine.match(/\t/g) || []).length },
+    { sep: ",", count: (firstLine.match(/,/g) || []).length },
+  ];
+  delimiterCounts.sort((a, b) => b.count - a.count);
+  const delimiter = delimiterCounts[0].count > 0 ? delimiterCounts[0].sep : ";";
 
   const rows: string[][] = [];
   let currentRow: string[] = [];
@@ -464,7 +465,26 @@ export function parseSellyOrdersCsv(
   const errors: string[] = [];
   const unrecognizedSkusSet = new Set<string>();
 
-  if (rows.length < 2) {
+  if (rows.length === 0) {
+    return {
+      orders: [],
+      errors: ["Il file CSV è vuoto o non contiene righe valide."],
+      summary: {
+        totalRows: 0,
+        totalOrders: 0,
+        totalItems: 0,
+        skippedServiceRows: 0,
+        unrecognizedSkus: [],
+      },
+    };
+  }
+
+  // Detect headerless Selly pipe/data export (row 0 already starts with an order code like INT58320|Incassato|...)
+  const looksHeaderless =
+    /^(INT|IT|ORD|AMZ|ORDVE)\d+/i.test(rows[0][0] || "") ||
+    rows[0].some((c) => /@/.test(c || ""));
+
+  if (!looksHeaderless && rows.length < 2) {
     return {
       orders: [],
       errors: ["Il file CSV è vuoto o non contiene intestazioni valide."],
@@ -478,69 +498,132 @@ export function parseSellyOrdersCsv(
     };
   }
 
-  // Header indexing
+  // Header indexing (exact match first, then word-boundary / safe >=4-char substring)
   const headers = rows[0].map((h) => h.toLowerCase().trim());
+  const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const findCol = (keywords: string[]): number => {
-    return headers.findIndex((h) => keywords.some((kw) => h === kw || h.includes(kw)));
+    for (const kw of keywords) {
+      const exactIdx = headers.findIndex((h) => h === kw);
+      if (exactIdx !== -1) return exactIdx;
+    }
+    for (const kw of keywords) {
+      const rx = new RegExp(`(^|[^a-zà-öø-ÿ0-9])${escapeRegExp(kw)}([^a-zà-öø-ÿ0-9]|$)`, "i");
+      const boundaryIdx = headers.findIndex((h) => rx.test(h));
+      if (boundaryIdx !== -1) return boundaryIdx;
+    }
+    return headers.findIndex((h) =>
+      keywords.some((kw) => kw.length >= 4 && h.includes(kw)),
+    );
   };
 
-  const colOrder = findCol([
-    "numero",
-    "numero ordine",
-    "ordine",
-    "n. ordine",
-    "doc",
-    "documento",
-    "riferimento",
-    "id ordine",
-    "order number",
-    "order id",
-  ]);
-  const colCustomer = findCol([
-    "cliente",
-    "ragione sociale",
-    "destinatario",
-    "intestatario",
-    "nome",
-    "customer",
-  ]);
-  const colAddress = findCol([
-    "indirizzo",
-    "destinazione",
-    "indirizzo spedizione",
-    "via",
-    "address",
-  ]);
-  const colCity = findCol(["città", "citta", "comune", "località", "city"]);
-  const colZip = findCol(["cap", "c.a.p.", "codice postale", "zip"]);
-  const colProv = findCol(["provincia", "prov", "pr"]);
-  const colCountry = findCol(["nazione", "stato", "paese", "country"]);
-  const colCourier = findCol([
-    "corriere",
-    "vettore",
-    "spedizioniere",
-    "spedizione",
-    "courier",
-  ]);
-  const colTracking = findCol(["tracking", "lettera di vettura", "ldv", "segnacollo"]);
-  const colSku = findCol(["codice articolo", "codice", "sku", "articolo", "art."]);
-  const colDesc = findCol([
-    "descrizione",
-    "descrizione articolo",
-    "prodotto",
-    "nome articolo",
-    "description",
-  ]);
-  const colQty = findCol(["quantità", "quantita", "qta", "q.tà", "qtà", "pezzi", "quantity", "qty"]);
-  const colPrice = findCol(["prezzo", "prezzo unitario", "importo", "totale", "price"]);
-  const colNotes = findCol([
-    "note",
-    "note ordine",
-    "note spedizione",
-    "riferimenti",
-    "annotazioni",
-    "notes",
-  ]);
+  let startRow = 1;
+  let colOrder = -1;
+  let colCustomer = -1;
+  let colAddress = -1;
+  let colCity = -1;
+  let colZip = -1;
+  let colProv = -1;
+  let colCountry = -1;
+  let colCourier = -1;
+  let colTracking = -1;
+  let colSku = -1;
+  let colDesc = -1;
+  let colQty = -1;
+  let colPrice = -1;
+  let colNotes = -1;
+
+  if (looksHeaderless) {
+    startRow = 0;
+    colOrder = 0;
+    colCustomer = rows[0].length > 3 && rows[0][3]?.trim() ? 3 : rows[0].length > 2 ? 2 : -1;
+    colAddress = rows[0].length > 4 ? 4 : -1;
+    colZip = rows[0].length > 6 ? 6 : -1;
+    colCity = rows[0].length > 7 ? 7 : -1;
+    colProv = rows[0].length > 8 ? 8 : -1;
+    colCountry = rows[0].length > 9 ? 9 : -1;
+    colPrice = rows[0].length > 13 ? 13 : -1;
+    colSku = rows[0].length > 14 ? 14 : -1;
+    colDesc = rows[0].length > 15 ? 15 : -1;
+    colQty = rows[0].length > 16 ? 16 : -1;
+  } else {
+    colOrder = findCol([
+      "numero ordine",
+      "num. ordine",
+      "n. ordine",
+      "codice ordine",
+      "order number",
+      "order id",
+      "id ordine",
+      "numero",
+      "ordine",
+      "doc",
+      "documento",
+      "riferimento",
+    ]);
+    colCustomer = findCol([
+      "ragione sociale",
+      "destinatario",
+      "cliente",
+      "intestatario",
+      "customer",
+      "nome",
+    ]);
+    colAddress = findCol([
+      "indirizzo spedizione",
+      "indirizzo 1",
+      "indirizzo",
+      "destinazione",
+      "address",
+      "via",
+    ]);
+    colCity = findCol(["città", "citta", "comune", "località", "localita", "city"]);
+    colZip = findCol(["cap", "c.a.p.", "codice postale", "zip"]);
+    colProv = findCol(["provincia", "prov", "pr"]);
+    colCountry = findCol(["nazione", "stato", "paese", "country"]);
+    colCourier = findCol([
+      "corriere",
+      "vettore",
+      "spedizioniere",
+      "spedizione",
+      "courier",
+    ]);
+    colTracking = findCol(["tracking", "lettera di vettura", "ldv", "segnacollo"]);
+    colSku = findCol([
+      "codice articolo",
+      "cod. articolo",
+      "cod. art.",
+      "codice",
+      "sku",
+      "articolo",
+      "art.",
+    ]);
+    colDesc = findCol([
+      "descrizione articolo",
+      "descrizione",
+      "nome articolo",
+      "prodotto",
+      "description",
+    ]);
+    colQty = findCol([
+      "quantità",
+      "quantita",
+      "q.tà",
+      "qtà",
+      "qta",
+      "pezzi",
+      "quantity",
+      "qty",
+    ]);
+    colPrice = findCol(["prezzo unitario", "prezzo", "importo", "totale", "price"]);
+    colNotes = findCol([
+      "note ordine",
+      "note spedizione",
+      "note",
+      "riferimenti",
+      "annotazioni",
+      "notes",
+    ]);
+  }
 
   if (colOrder === -1 && colSku === -1) {
     errors.push(
@@ -584,7 +667,7 @@ export function parseSellyOrdersCsv(
 
   const orderMap = new Map<string, RawOrderGroup>();
 
-  for (let i = 1; i < rows.length; i++) {
+  for (let i = startRow; i < rows.length; i++) {
     const row = rows[i];
     if (row.length === 0 || row.every((c) => !c)) continue;
 

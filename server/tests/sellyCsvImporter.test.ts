@@ -65,4 +65,31 @@ IT101778;24/11/2026;Ester Walker;Via Dott. Alice 15;Bolzano;39100;BZ;DHL Express
     expect(flyerCodes).toContain("FLY-FOTEN");
     expect(unified.boxBranding).not.toBe("zreen_logo");
   });
+
+  it("parses pipe-delimited (|) Selly CSV exports with and without headers", () => {
+    const withHeaders = `Numero Ordine|Stato|Cliente|Destinatario|Indirizzo|Indirizzo 2|CAP|Citta|Prov|Nazione|Email|Telefono|Pagamento|Totale|Codice Articolo|Descrizione|Quantita
+INT58320|Incassato|Giulia Martin|Giulia Martin|Via Roma 16||35010|San Giorgio Delle Pertiche|PD|IT|giuliamartin90@example.com||incassato|227.14|NOR-TOT-200-LEM|Omega-3 Total Limone|2`;
+
+    const resHeaders = parseSellyOrdersCsv(withHeaders, NORSAN_PRODUCTS);
+    expect(resHeaders.errors).toHaveLength(0);
+    expect(resHeaders.orders).toHaveLength(1);
+    const ord = resHeaders.orders[0];
+    expect(ord.orderNumber).toBe("INT58320");
+    expect(ord.linkedBarcodes).toContain("INT58320");
+    expect(ord.customerName).toBe("Giulia Martin");
+    expect(ord.customerZip).toBe("35010");
+    expect(ord.customerCity).toBe("San Giorgio Delle Pertiche");
+    expect(ord.customerProvince).toBe("PD");
+    expect(ord.items[0].product.sku).toBe("NOR-TOT-200-LEM");
+    expect(ord.items[0].quantityRequired).toBe(2);
+
+    const headerless = `INT58320|Incassato|Giulia Martin|Giulia Martin|Via Roma 16||35010|San Giorgio Delle Pertiche|PD|IT|giuliamartin90@example.com||incassato|227.14|`;
+    const resHeaderless = parseSellyOrdersCsv(headerless, NORSAN_PRODUCTS);
+    expect(resHeaderless.errors).toHaveLength(0);
+    expect(resHeaderless.orders).toHaveLength(1);
+    expect(resHeaderless.orders[0].orderNumber).toBe("INT58320");
+    expect(resHeaderless.orders[0].customerName).toBe("Giulia Martin");
+    expect(resHeaderless.orders[0].customerZip).toBe("35010");
+    expect(resHeaderless.orders[0].customerProvince).toBe("PD");
+  });
 });
