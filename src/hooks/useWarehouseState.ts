@@ -655,6 +655,22 @@ export function useWarehouseState() {
     return orders.find((o) => o.id === activeOrderId) || orders[0];
   }, [orders, activeOrderId]);
 
+  // Sync WLED / Pick-to-Light LEDs whenever active order, status, or item scan counts change
+  const activeOrderP2lSignature = activeOrder
+    ? `${activeOrder.id}|${activeOrder.status}|${activeOrder.items
+        .map((it) => `${it.product.id}:${it.quantityScanned}/${it.quantityRequired}`)
+        .join(",")}`
+    : "none";
+
+  useEffect(() => {
+    if (!activeOrder || activeOrder.status === "packed") {
+      clearOrderLeds(activeOrder);
+    } else {
+      lightActiveOrder(activeOrder);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeOrderP2lSignature]);
+
   // Toggle marketing flyer inclusion (persisted to SQLite)
   const handleToggleFlyer = useCallback(
     (flyerId: string) => {
@@ -1535,7 +1551,11 @@ export function useWarehouseState() {
         );
 
         if (!isMuted) playScanError();
-        blinkWrongScan(matchedProduct.p2lTier, matchedProduct.p2lLedIndex);
+        blinkWrongScan(
+          matchedProduct.p2lTier,
+          matchedProduct.p2lLedIndex,
+          matchedProduct.id,
+        );
         setKpis((prev) => ({
           ...prev,
           errorsPrevented: prev.errorsPrevented + 1,

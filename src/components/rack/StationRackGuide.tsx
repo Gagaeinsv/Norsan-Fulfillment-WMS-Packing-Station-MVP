@@ -6,7 +6,7 @@
  * Topology: NORSAN (N-A8 + N-B3) · ZREEN Tier A/B/C/D/E
  */
 
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useRef } from "react";
 import {
   X,
   MapPin,
@@ -19,6 +19,11 @@ import {
   AlertTriangle,
   Layers,
   Pencil,
+  Lightbulb,
+  Zap,
+  Power,
+  Download,
+  Upload,
 } from "lucide-react";
 import { NORSAN_PRODUCTS, MARKETING_FLYERS } from "../../data/norsanProducts";
 import { Order, Product } from "../../types/wms";
@@ -30,6 +35,16 @@ import {
   saveOverrides,
   buildSlotCoordinate,
 } from "./rackTypes";
+import {
+  WledConfig,
+  loadWledConfig,
+  saveWledConfig,
+  testWledConnection,
+  turnOffAllWled,
+  exportWledCalibration,
+  importWledCalibration,
+  lightActiveOrder,
+} from "../../services/p2lClient";
 import { RackSlotCell } from "./RackSlotCell";
 import { RackSlotEditPanel } from "./RackSlotEditPanel";
 
@@ -56,8 +71,117 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
   const [expandedTiers, setExpandedTiers] = useState<Set<string>>(
     new Set(["NA", "A", "B", "C", "D"]),
   );
+  const [wledConfig, setWledConfig] = useState<WledConfig>(loadWledConfig);
+  const [wledBanner, setWledBanner] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [isTestingWled, setIsTestingWled] = useState(false);
+  const importWledRef = useRef<HTMLInputElement>(null);
 
   const isStation1 = stationConfigId === "STATION_01";
+
+  const updateWledField = useCallback(
+    (patch: Partial<WledConfig>) => {
+      setWledConfig((prev) => {
+        const saved = saveWledConfig({ ...prev, ...patch });
+        if (patch.enabled === false) {
+          turnOffAllWled(saved).catch(() => {});
+        } else if (
+          patch.enabled === true &&
+          activeOrder &&
+          activeOrder.status !== "packed"
+        ) {
+          lightActiveOrder(activeOrder).catch(() => {});
+        }
+        return saved;
+      });
+    },
+    [activeOrder],
+  );
+
+  const handleTestWled = useCallback(async () => {
+    setIsTestingWled(true);
+    setWledBanner(null);
+    const saved = saveWledConfig(wledConfig);
+    setWledConfig(saved);
+    const res = await testWledConnection(saved);
+    setIsTestingWled(false);
+    if (res.ok) {
+      if (res.ledCount && res.ledCount !== saved.ledCount) {
+        const synced = saveWledConfig({ ...saved, ledCount: res.ledCount });
+        setWledConfig(synced);
+      }
+      setWledBanner({
+        ok: true,
+        text: `Connesso a ${res.name || "WLED"} (${res.ledCount || saved.ledCount} LED). Test verde completato.`,
+      });
+    } else {
+      setWledBanner({
+        ok: false,
+        text: res.error || "WLED non raggiungibile",
+      });
+    }
+  }, [wledConfig]);
+
+  const handleTurnOffAllWled = useCallback(async () => {
+    const res = await turnOffAllWled(wledConfig);
+    setWledBanner(
+      res.ok
+        ? { ok: true, text: "Tutti i LED WLED spenti." }
+        : { ok: false, text: res.error || "Errore spegnimento WLED." },
+    );
+  }, [wledConfig]);
+
+  const handleExportWled = useCallback(() => {
+    const json = exportWledCalibration();
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "norsan-wled-calibration.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    setWledBanner({
+      ok: true,
+      text: "Calibrazione WLED esportata in JSON.",
+    });
+  }, []);
+
+  const handleImportWled = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const result = importWledCalibration(String(ev.target?.result || ""));
+        if (result.ok) {
+          setOverrides(loadOverrides());
+          const reloadedCfg = loadWledConfig();
+          setWledConfig(reloadedCfg);
+          setWledBanner({
+            ok: true,
+            text: `Importati ${result.importedSlots} slot LED.`,
+          });
+          if (
+            reloadedCfg.enabled &&
+            activeOrder &&
+            activeOrder.status !== "packed"
+          ) {
+            lightActiveOrder(activeOrder).catch(() => {});
+          }
+        } else {
+          setWledBanner({
+            ok: false,
+            text: result.error || "Errore importazione JSON.",
+          });
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    },
+    [activeOrder],
+  );
 
   const activeItemsMap = useMemo(() => {
     const m = new Map<
@@ -102,13 +226,20 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
           [product.id]: { ...prev[product.id], productId: product.id, ...data },
         };
         saveOverrides(next);
+        if (
+          wledConfig.enabled &&
+          activeOrder &&
+          activeOrder.status !== "packed"
+        ) {
+          lightActiveOrder(activeOrder).catch(() => {});
+        }
         return next;
       });
       if (data.customPhotoUrl && onUpdateProductImage) {
         onUpdateProductImage(product.id, data.customPhotoUrl);
       }
     },
-    [onUpdateProductImage],
+    [onUpdateProductImage, wledConfig.enabled, activeOrder],
   );
 
   const renderTier = (tier: TierDef) => {
@@ -326,6 +457,147 @@ export const StationRackGuide: React.FC<StationRackGuideProps> = ({
               </span>
             </div>
           </div>
+
+          {/* WLED Pick-to-Light Control Strip */}
+          {(isTeamLead || wledConfig.enabled) && (
+            <div className="px-4 py-2.5 bg-white border-b border-slate-200/80 space-y-2">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateWledField({ enabled: !wledConfig.enabled })
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold border transition cursor-pointer ${
+                    wledConfig.enabled
+                      ? "bg-emerald-600 text-white border-emerald-700 shadow-xs"
+                      : "bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200"
+                  }`}
+                >
+                  <Lightbulb className="w-3.5 h-3.5" />
+                  <span>
+                    {wledConfig.enabled ? "WLED Attivo" : "WLED Disattivato"}
+                  </span>
+                </button>
+
+                {isTeamLead && (
+                  <>
+                    <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+                      <span className="text-[10px] font-semibold text-slate-500 uppercase">
+                        IP
+                      </span>
+                      <input
+                        type="text"
+                        value={wledConfig.ip}
+                        onChange={(e) =>
+                          updateWledField({ ip: e.target.value })
+                        }
+                        className="w-28 bg-transparent font-mono text-xs font-bold text-slate-900 outline-none"
+                        placeholder="192.168.1.190"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+                      <span className="text-[10px] font-semibold text-slate-500 uppercase">
+                        LED Tot
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={2000}
+                        value={wledConfig.ledCount}
+                        onChange={(e) =>
+                          updateWledField({
+                            ledCount: Math.max(1, Number(e.target.value) || 1),
+                          })
+                        }
+                        className="w-14 bg-transparent font-mono text-xs font-bold text-slate-900 outline-none tabular-nums"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+                      <span className="text-[10px] font-semibold text-slate-500 uppercase">
+                        Lum
+                      </span>
+                      <input
+                        type="number"
+                        min={10}
+                        max={255}
+                        value={wledConfig.brightness}
+                        onChange={(e) =>
+                          updateWledField({
+                            brightness: Math.max(
+                              10,
+                              Math.min(255, Number(e.target.value) || 140),
+                            ),
+                          })
+                        }
+                        className="w-12 bg-transparent font-mono text-xs font-bold text-slate-900 outline-none tabular-nums"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isTestingWled}
+                      onClick={handleTestWled}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-norsan-700 hover:bg-norsan-800 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer"
+                    >
+                      <Zap className="w-3.5 h-3.5" />
+                      <span>Testa Connessione</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleTurnOffAllWled}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 font-semibold text-xs transition cursor-pointer"
+                    >
+                      <Power className="w-3.5 h-3.5" />
+                      <span>Spegni Tutto</span>
+                    </button>
+
+                    <div className="flex items-center gap-1.5 ml-auto">
+                      <button
+                        type="button"
+                        onClick={handleExportWled}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-[11px] transition cursor-pointer"
+                        title="Esporta configurazione LED in JSON"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Esporta</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => importWledRef.current?.click()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-[11px] transition cursor-pointer"
+                        title="Importa configurazione LED da JSON"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Importa</span>
+                      </button>
+                      <input
+                        ref={importWledRef}
+                        type="file"
+                        accept="application/json,.json"
+                        className="hidden"
+                        onChange={handleImportWled}
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {wledBanner && (
+                <div
+                  className={`text-[11px] px-3 py-1.5 rounded-xl border ${
+                    wledBanner.ok
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : "bg-amber-50 border-amber-200 text-amber-900"
+                  }`}
+                >
+                  {wledBanner.text}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Body */}
           <div className="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 bg-[#f4f6f9] overflow-y-auto max-h-[74vh]">

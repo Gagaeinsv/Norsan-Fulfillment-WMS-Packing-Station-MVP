@@ -11,6 +11,8 @@ export interface SlotOverride {
   customPhotoUrl?: string;
   customCoordinate?: string;
   notes?: string;
+  ledStart?: number;
+  ledEnd?: number;
 }
 
 export interface TierDef {

@@ -5,9 +5,10 @@
  */
 
 import React, { useState, useRef } from "react";
-import { X, Pencil, Camera, Save, RotateCcw } from "lucide-react";
+import { X, Pencil, Camera, Save, RotateCcw, Lightbulb, Zap, Power } from "lucide-react";
 import { Product } from "../../types/wms";
 import { SlotOverride } from "./rackTypes";
+import { testLedRange, turnOffAllWled, loadWledConfig } from "../../services/p2lClient";
 
 interface RackSlotEditPanelProps {
   product: Product;
@@ -29,6 +30,17 @@ export const RackSlotEditPanel: React.FC<RackSlotEditPanelProps> = ({
       "",
   );
   const [notes, setNotes] = useState(override?.notes || "");
+  const [ledStartInput, setLedStartInput] = useState<string>(
+    override?.ledStart != null ? String(override.ledStart) : "",
+  );
+  const [ledEndInput, setLedEndInput] = useState<string>(
+    override?.ledEnd != null ? String(override.ledEnd) : "",
+  );
+  const [ledFeedback, setLedFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [isTestingLed, setIsTestingLed] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | undefined>(() => {
     if (override?.customPhotoUrl) return override.customPhotoUrl;
     try {
@@ -43,6 +55,22 @@ export const RackSlotEditPanel: React.FC<RackSlotEditPanelProps> = ({
   });
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const parseLedNum = (raw: string): number | undefined => {
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) return undefined;
+    return Math.max(0, Math.floor(n));
+  };
+
+  const parsedStart = parseLedNum(ledStartInput);
+  const parsedEnd =
+    parseLedNum(ledEndInput) ?? (parsedStart != null ? parsedStart : undefined);
+  const ledSpanCount =
+    parsedStart != null && parsedEnd != null
+      ? Math.abs(parsedEnd - parsedStart) + 1
+      : 0;
+
   const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -51,19 +79,58 @@ export const RackSlotEditPanel: React.FC<RackSlotEditPanelProps> = ({
     reader.readAsDataURL(file);
   };
 
+  const handleTestLed = async () => {
+    if (parsedStart == null || parsedEnd == null) {
+      setLedFeedback({
+        ok: false,
+        text: "Inserisci almeno il numero LED iniziale (es. 0 e 5).",
+      });
+      return;
+    }
+    setIsTestingLed(true);
+    setLedFeedback(null);
+    const cfg = loadWledConfig();
+    const res = await testLedRange(parsedStart, parsedEnd, "00FF00", cfg);
+    setIsTestingLed(false);
+    if (res.ok) {
+      setLedFeedback({
+        ok: true,
+        text: `Accesi LED ${parsedStart}–${parsedEnd} (${ledSpanCount} LED) su ${cfg.ip}`,
+      });
+    } else {
+      setLedFeedback({
+        ok: false,
+        text: res.error || "Errore connessione WLED",
+      });
+    }
+  };
+
+  const handleTurnOffLed = async () => {
+    setIsTestingLed(true);
+    const res = await turnOffAllWled();
+    setIsTestingLed(false);
+    setLedFeedback(
+      res.ok
+        ? { ok: true, text: "Striscia WLED spenta." }
+        : { ok: false, text: res.error || "Errore spegnimento WLED" },
+    );
+  };
+
   const handleSave = () => {
     onSave({
       customCoordinate: coord.trim() || undefined,
       notes: notes.trim() || undefined,
       customPhotoUrl: photoUrl,
+      ledStart: parsedStart,
+      ledEnd: parsedEnd,
     });
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 select-none">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200/90 overflow-hidden">
-        <div className="bg-white border-b border-slate-100 px-5 py-4 flex items-center justify-between">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200/90 overflow-hidden max-h-[92vh] flex flex-col">
+        <div className="bg-white border-b border-slate-100 px-5 py-4 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center">
               <Pencil className="w-4 h-4" />
@@ -81,7 +148,7 @@ export const RackSlotEditPanel: React.FC<RackSlotEditPanelProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4 bg-[#f4f6f9]">
+        <div className="p-5 space-y-4 bg-[#f4f6f9] overflow-y-auto flex-1">
           <div>
             <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
               Prodotto
@@ -118,6 +185,83 @@ export const RackSlotEditPanel: React.FC<RackSlotEditPanelProps> = ({
               placeholder="es. Attenzione: scatola fragile, posizionare in fondo..."
               className="mt-1 w-full bg-white border border-slate-300 focus:border-norsan-600 outline-none rounded-xl px-3 py-2 text-sm resize-none transition"
             />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                <Lightbulb className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Pick-to-Light (WLED)</span>
+              </label>
+              {ledSpanCount > 0 && (
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 tabular-nums">
+                  {ledSpanCount} LED
+                </span>
+              )}
+            </div>
+            <div className="mt-1.5 bg-white p-3 rounded-xl border border-slate-200 space-y-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <span className="text-[10px] font-semibold text-slate-500 block mb-1">
+                    LED Inizio (da 0)
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={ledStartInput}
+                    onChange={(e) => setLedStartInput(e.target.value)}
+                    placeholder="es. 0"
+                    className="w-full bg-slate-50 border border-slate-300 focus:border-norsan-600 outline-none rounded-lg px-2.5 py-1.5 font-mono text-sm font-bold tabular-nums"
+                  />
+                </div>
+                <div>
+                  <span className="text-[10px] font-semibold text-slate-500 block mb-1">
+                    LED Fine (incluso)
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={ledEndInput}
+                    onChange={(e) => setLedEndInput(e.target.value)}
+                    placeholder="es. 5"
+                    className="w-full bg-slate-50 border border-slate-300 focus:border-norsan-600 outline-none rounded-lg px-2.5 py-1.5 font-mono text-sm font-bold tabular-nums"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isTestingLed}
+                  onClick={handleTestLed}
+                  className="flex-1 py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>Testa LED</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isTestingLed}
+                  onClick={handleTurnOffLed}
+                  className="py-1.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-200 text-slate-700 font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Power className="w-3.5 h-3.5" />
+                  <span>Spegni</span>
+                </button>
+              </div>
+              {ledFeedback && (
+                <div
+                  className={`text-[11px] rounded-lg px-2.5 py-1.5 border leading-snug ${
+                    ledFeedback.ok
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : "bg-amber-50 border-amber-200 text-amber-900"
+                  }`}
+                >
+                  {ledFeedback.text}
+                </div>
+              )}
+            </div>
           </div>
 
           <div>

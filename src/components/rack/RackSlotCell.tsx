@@ -11,6 +11,7 @@ import {
   Package,
   Pencil,
   AlertTriangle,
+  Lightbulb,
 } from "lucide-react";
 import { Product } from "../../types/wms";
 import { TierDef, SlotOverride } from "./rackTypes";
@@ -58,17 +59,30 @@ export const RackSlotCell: React.FC<RackSlotCellProps> = ({
     >
       {/* Coordinate badge */}
       <div className="flex items-center justify-between gap-1">
-        <span
-          className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-md border tabular-nums ${
-            tier.isFastBuffer
-              ? "bg-violet-50 border-violet-200 text-violet-900"
-              : tier.isNorsan
-                ? "bg-norsan-50 border-norsan-200 text-norsan-900"
-                : "bg-slate-100 border-slate-200 text-slate-800"
-          }`}
-        >
-          {coord}
-        </span>
+        <div className="flex items-center gap-1 flex-wrap min-w-0">
+          <span
+            className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-md border tabular-nums ${
+              tier.isFastBuffer
+                ? "bg-violet-50 border-violet-200 text-violet-900"
+                : tier.isNorsan
+                  ? "bg-norsan-50 border-norsan-200 text-norsan-900"
+                  : "bg-slate-100 border-slate-200 text-slate-800"
+            }`}
+          >
+            {coord}
+          </span>
+          {override?.ledStart != null && override?.ledEnd != null && (
+            <span
+              className="inline-flex items-center gap-0.5 font-mono text-[9px] font-semibold px-1 py-0.5 rounded-md border bg-emerald-50 border-emerald-200 text-emerald-800 tabular-nums"
+              title={`WLED LED ${override.ledStart}..${override.ledEnd}`}
+            >
+              <Lightbulb className="w-2.5 h-2.5 text-emerald-600" />
+              <span>
+                {override.ledStart}–{override.ledEnd}
+              </span>
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-0.5">
           {isNeeded && (
             <span className="text-[8px] bg-amber-500 text-slate-950 font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
