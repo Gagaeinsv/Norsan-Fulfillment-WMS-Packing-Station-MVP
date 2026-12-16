@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { PanelLeftOpen, FileSpreadsheet } from "lucide-react";
 import { OperatorAuthModal } from "./components/auth/OperatorAuthModal";
 import { TerminalLockScreen } from "./components/auth/TerminalLockScreen";
 import { BarcodeSimulator } from "./components/dev/BarcodeSimulator";
@@ -14,6 +16,26 @@ import { BarcodeBindModal } from "./components/shared/BarcodeBindModal";
 import { useWarehouseState } from "./hooks/useWarehouseState";
 
 export function App() {
+  const [isQueueCollapsed, setIsQueueCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("wms_queue_collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleQueueCollapsed = () => {
+    setIsQueueCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("wms_queue_collapsed", String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
   const state = useWarehouseState();
   const {
     activeView,
@@ -143,21 +165,49 @@ export function App() {
 
       {/* Main Content Area */}
       {activeView === "packing" ? (
-        <main className="flex-1 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 max-w-[1920px] mx-auto w-full overflow-hidden min-h-0">
-          {/* Left Side: Order Queue (3 cols on desktop) */}
-          <div className="lg:col-span-3 h-full min-h-0 flex flex-col">
-            <OrderQueue
-              orders={orders}
-              activeOrderId={activeOrderId}
-              onSelectOrder={handleSelectOrder}
-              onOpenSellyModal={() => setIsSellyModalOpen(true)}
-              onClearOrders={handleClearOrders}
-              currentOperatorId={currentOperator.id}
-            />
-          </div>
+        <main className="flex-1 p-3 flex flex-col lg:flex-row gap-2.5 max-w-[1920px] mx-auto w-full overflow-hidden min-h-0">
+          {/* Left Side: Collapsible Order Queue */}
+          {isQueueCollapsed ? (
+            <div className="shrink-0 bg-white border border-slate-200/90 rounded-2xl p-2 flex lg:flex-col items-center justify-between lg:justify-start gap-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:w-12">
+              <button
+                type="button"
+                onClick={toggleQueueCollapsed}
+                className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
+                title="Espandi Coda Ordini"
+              >
+                <PanelLeftOpen className="w-4 h-4" />
+              </button>
+              <div
+                className="px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 font-mono text-[11px] font-bold text-slate-800 tabular-nums"
+                title={`Ordini in coda: ${orders.filter((o) => o.status !== "packed").length} da imballare / ${orders.length} totali`}
+              >
+                {orders.filter((o) => o.status !== "packed").length}
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSellyModalOpen(true)}
+                className="p-2 rounded-xl bg-norsan-50 hover:bg-norsan-100 text-norsan-800 border border-norsan-200 transition cursor-pointer"
+                title="Importa CSV Selly"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="w-full lg:w-[300px] xl:w-[340px] shrink-0 h-full min-h-0 flex flex-col">
+              <OrderQueue
+                orders={orders}
+                activeOrderId={activeOrderId}
+                onSelectOrder={handleSelectOrder}
+                onOpenSellyModal={() => setIsSellyModalOpen(true)}
+                onClearOrders={handleClearOrders}
+                onToggleCollapse={toggleQueueCollapsed}
+                currentOperatorId={currentOperator.id}
+              />
+            </div>
+          )}
 
-          {/* Right Side: Active Order Terminal with Full Vertical Height (9 cols on desktop) */}
-          <div className="lg:col-span-9 flex flex-col h-full min-h-0 relative">
+          {/* Right Side: Active Order Terminal Expanded */}
+          <div className="flex-1 flex flex-col h-full min-h-0 min-w-0 relative">
             <ActivePackingView
               order={activeOrder as any}
               onSimulateScan={triggerManualScan}

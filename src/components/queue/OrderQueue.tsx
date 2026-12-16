@@ -11,6 +11,7 @@ import {
   Lock,
   Layers,
   Trash2,
+  PanelLeftClose,
 } from "lucide-react";
 import { Order } from "../../types/wms";
 import {
@@ -24,6 +25,7 @@ interface OrderQueueProps {
   onSelectOrder: (orderId: string) => void;
   onOpenSellyModal?: () => void;
   onClearOrders?: () => void;
+  onToggleCollapse?: () => void;
   currentOperatorId?: string;
 }
 
@@ -35,6 +37,7 @@ export const OrderQueue: React.FC<OrderQueueProps> = ({
   onSelectOrder,
   onOpenSellyModal,
   onClearOrders,
+  onToggleCollapse,
   currentOperatorId,
 }) => {
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
@@ -171,6 +174,17 @@ export const OrderQueue: React.FC<OrderQueueProps> = ({
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Svuota</span>
+            </button>
+          )}
+
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 transition cursor-pointer"
+              title="Comprimi coda ordini per espandere l'ordine attivo"
+            >
+              <PanelLeftClose className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
